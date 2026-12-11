@@ -114,7 +114,6 @@ details.guide summary{cursor:pointer;font-weight:700;margin:8px 0}details.guide 
   <button data-tab="staff">Nhân viên &amp; kỹ năng</button>
   <button data-tab="set">Tiêu chí xếp lịch</button>
   <button data-tab="hist">Lịch sử &amp; công bằng</button>
-  <button data-tab="data">Dữ liệu &amp; đồng bộ</button>
 </nav>
 <div id="banner" class="banner" hidden></div>
 <main>
@@ -181,6 +180,7 @@ details.guide summary{cursor:pointer;font-weight:700;margin:8px 0}details.guide 
 </section>
 
 <section id="tab-data" hidden>
+  <div class="toolbar"><button id="btnBackFromData" class="ghost small">← Quay lại</button><span class="hint" style="margin:0">Trang quản trị ẩn — mở bằng cách bấm nhãn ☁︎ đồng bộ ở góc trên bên phải.</span></div>
   <div class="grid">
     <div class="card wide">
       <h4>☁︎ Đồng bộ Google Sheet (dùng chung nhiều người)</h4>
@@ -207,21 +207,8 @@ details.guide summary{cursor:pointer;font-weight:700;margin:8px 0}details.guide 
       <div id="inviteBox" style="margin:6px 0 4px;padding:10px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px">
         <b>🔗 Mời người khác dùng chung</b> <span class="hint" style="margin:0">— gửi link này qua Zalo; người nhận bấm vào, nhập tên là tự kết nối vào Google Sheet của bạn (được xem và sửa lịch).</span>
         <div class="toolbar" style="margin:8px 0 0"><input type="password" id="inviteLink" readonly placeholder="Kết nối Google Sheet trước, rồi bấm Tạo link mời" style="flex:1;min-width:240px"><button id="btnInvite" class="primary small">Copy link mời</button></div>
-        <p class="hint" style="margin:6px 0 0">⚠️ Link chứa mã bí mật — ai có link đều sửa được lịch. Muốn thu hồi: đổi <code>SECRET</code> trong Apps Script (Triển khai → Quản lý → Phiên bản mới) rồi gửi link mới.</p>
+        <p class="hint" style="margin:6px 0 0">⚠️ Link chứa mã bí mật — ai có link đều sửa được lịch. Muốn thu hồi: đổi mã bí mật trong Apps Script rồi gửi link mời mới.</p>
       </div>
-      <details class="guide"><summary>Hướng dẫn cài đặt (làm 1 lần, khoảng 10 phút)</summary>
-        <ol>
-          <li>Mở <b>Google Sheet dùng chung</b> của tiệm → menu <b>Tiện ích mở rộng → Apps Script</b>.</li>
-          <li>Xoá hết code mẫu, bấm <b>Copy code</b> bên dưới rồi dán vào. Đổi dòng <code>SECRET</code> thành mã riêng của tiệm. Bấm 💾 <b>Lưu</b>.</li>
-          <li>Bấm <b>Triển khai → Tùy chọn triển khai mới</b> → bánh răng ⚙ chọn <b>Ứng dụng web</b>. <b>Thực thi với tư cách: Tôi</b> · <b>Người có quyền truy cập: Bất kỳ ai</b> → <b>Triển khai</b>.</li>
-          <li>Google hỏi cấp quyền → chọn tài khoản → <b>Nâng cao → Đi tới … (không an toàn)</b> → <b>Cho phép</b>. (Script do chính bạn tạo nên Google cảnh báo như vậy.)</li>
-          <li>Copy <b>URL ứng dụng web</b> (đuôi <code>/exec</code>) → dán vào ô <b>Link Apps Script</b> ở trên, nhập <b>Mã bí mật</b> và <b>Tên của bạn</b> → <b>Lưu &amp; kết nối</b>.</li>
-          <li>Người dùng khác: bấm <b>Tạo &amp; copy link mời</b> ở trên rồi gửi cho họ — họ chỉ cần mở link và nhập tên.</li>
-          <li>Nếu sau này sửa code Apps Script: <b>Triển khai → Quản lý tùy chọn triển khai → ✏️ → Phiên bản: Phiên bản mới</b> (giữ nguyên link).</li>
-        </ol>
-        <textarea class="code" id="gsCodeBox" readonly></textarea>
-        <div class="toolbar"><button id="btnCopyCode" class="ghost small">Copy code</button><span id="copyCodeMsg" class="hint" style="margin:0"></span></div>
-      </details>
     </div>
     <div class="card">
       <h4>💾 Sao lưu ra file</h4>
@@ -241,109 +228,6 @@ details.guide summary{cursor:pointer;font-weight:700;margin:8px 0}details.guide 
 
 <div id="dlg" hidden><div class="box"><h4 id="dlgTitle"></h4><div id="dlgBody"></div><div id="dlgFoot"></div></div></div>
 <div id="toast" hidden></div>
-<script type="text/plain" id="gsCode">/**
- * Đồng bộ dữ liệu cho trang "Xếp lịch làm việc – Tiệm Pizza"
- * Dán toàn bộ file này vào: Google Sheet dùng chung → Tiện ích mở rộng → Apps Script
- * Sau đó: Triển khai → Tùy chọn triển khai mới → Ứng dụng web
- *   - Thực thi với tư cách: Tôi
- *   - Người có quyền truy cập: Bất kỳ ai
- */
-const SECRET = 'DOI-MA-BI-MAT-NAY';   // ← đổi thành mã riêng, nhập giống hệt vào trang xếp lịch
-const DATA_SHEET = '_lich_data';      // tab ẩn chứa dữ liệu của trang (đừng sửa tay)
-
-function doGet() {
-  return out_({ ok: true, msg: 'Pizza schedule sync is running' });
-}
-
-function doPost(e) {
-  let req;
-  try { req = JSON.parse(e.postData.contents); }
-  catch (err) { return out_({ ok: false, error: 'Dữ liệu gửi lên không hợp lệ' }); }
-  if (SECRET && req.key !== SECRET) return out_({ ok: false, error: 'Sai mã bí mật' });
-
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return out_({ ok: false, error: 'Google Sheet đang bận, thử lại sau ít giây' });
-  try {
-    switch (req.action) {
-      case 'ping':        return out_({ ok: true });
-      case 'load':        return out_(load_());
-      case 'save':        return out_(save_(req));
-      case 'publishWeek': return out_(publish_(req));
-      default:            return out_({ ok: false, error: 'Lệnh không hợp lệ' });
-    }
-  } catch (err) {
-    return out_({ ok: false, error: String(err) });
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-function out_(o) {
-  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
-}
-
-function dataSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sh = ss.getSheetByName(DATA_SHEET);
-  if (!sh) {
-    sh = ss.insertSheet(DATA_SHEET);
-    sh.getRange('A1:C1').setValues([[0, '', '']]);
-    sh.getRange('A2:A').setNumberFormat('@');
-    sh.hideSheet();
-  }
-  return sh;
-}
-
-function meta_(sh) {
-  const v = sh.getRange('A1:C1').getValues()[0];
-  return { version: Number(v[0]) || 0, updatedAt: String(v[1] || ''), updatedBy: String(v[2] || '') };
-}
-
-function load_() {
-  const sh = dataSheet_(), m = meta_(sh), n = sh.getLastRow();
-  let json = '';
-  if (n >= 2) json = sh.getRange(2, 1, n - 1, 1).getValues().map(r => r[0]).join('');
-  return Object.assign({ ok: true, data: json ? JSON.parse(json) : null }, m);
-}
-
-function save_(req) {
-  const sh = dataSheet_(), m = meta_(sh);
-  if (!req.force && Number(req.baseVersion) !== m.version) {
-    return Object.assign({ ok: false, conflict: true }, m);   // người khác vừa lưu trước
-  }
-  const json = JSON.stringify(req.data), size = 40000, rows = [];
-  for (let i = 0; i < json.length; i += size) rows.push([json.slice(i, i + size)]);
-  const n = sh.getLastRow();
-  if (n >= 2) sh.getRange(2, 1, n - 1, 1).clearContent();
-  if (rows.length) sh.getRange(2, 1, rows.length, 1).setNumberFormat('@').setValues(rows);
-  const v = m.version + 1, at = new Date().toISOString();
-  sh.getRange('A1:C1').setValues([[v, at, req.by || '']]);
-  return { ok: true, version: v, updatedAt: at, updatedBy: req.by || '' };
-}
-
-function publish_(req) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sh = ss.getSheetByName(req.sheetName);
-  if (sh) sh.clear(); else sh = ss.insertSheet(req.sheetName, 0);
-  const vals = req.values;
-  const cols = Math.max.apply(null, vals.map(r => r.length));
-  const v = vals.map(r => { const a = r.slice(); while (a.length < cols) a.push(''); return a; });
-  const b = req.backgrounds.map(r => { const a = r.map(x => x || null); while (a.length < cols) a.push(null); return a; });
-  const rg = sh.getRange(2, 1, v.length, cols);
-  rg.setNumberFormat('@').setValues(v).setBackgrounds(b)
-    .setFontFamily('Times New Roman').setFontWeight('bold')
-    .setHorizontalAlignment('center').setVerticalAlignment('middle');
-  sh.getRange(4, 2, Math.max(1, v.length - 2), 1).setHorizontalAlignment('left');
-  (req.borderBlocks || []).forEach(x => sh.getRange(2 + x[0], 1, x[1], cols).setBorder(true, true, true, true, true, true));
-  sh.getRange(2, 1, 2, 1).merge();
-  sh.getRange(2, 2, 2, 1).merge();
-  sh.setColumnWidth(1, 90);
-  sh.setColumnWidth(2, 210);
-  for (let c = 3; c <= cols; c++) sh.setColumnWidth(c, 70);
-  sh.setFrozenRows(3);
-  return { ok: true, url: ss.getUrl() + '#gid=' + sh.getSheetId() };
-}
-</script>
 <div id="busy" hidden>Đang xếp lịch…</div>
 <div id="modal" hidden>
   <div class="box">
@@ -993,6 +877,7 @@ $('#histList').onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;h
 $('#fairN').onchange=e=>{state.settings.fairWeeks=+e.target.value;save();renderFair()};
 $('#fairCur').onchange=renderFair;
 $('#syncChip').onclick=()=>{tab='data';render()};
+$('#btnBackFromData').onclick=()=>{tab='res';render()};
 $('#btnConnect').onclick=connectSync;
 $('#btnInvite').onclick=makeInvite;
 $('#btnEditCfg').onclick=()=>{cfgEditing=true;renderData()};
@@ -1003,9 +888,6 @@ $('#btnPush').onclick=()=>push(false);
 $('#btnDisconnect').onclick=disconnectSync;
 $('#cfgAuto').onchange=e=>{syncCfg.auto=e.target.checked;writeLS(CFGKEY,syncCfg);if(syncCfg.auto&&local.dirty)schedulePush()};
 $('#cfgPublish').onchange=e=>{syncCfg.publish=e.target.checked;writeLS(CFGKEY,syncCfg)};
-$('#gsCodeBox').value=$('#gsCode').textContent.replace(/<\\\//g,'</').trim();
-$('#btnCopyCode').onclick=()=>{const t=$('#gsCodeBox');const ok=()=>$('#copyCodeMsg').textContent='Đã copy ✓';
-  try{navigator.clipboard.writeText(t.value).then(ok).catch(()=>{t.select();document.execCommand('copy');ok()})}catch(e){t.select();document.execCommand('copy');ok()}};
 $('#btnBackup').onclick=backupFile;
 $('#btnRestore').onclick=()=>$('#restoreFile').click();
 $('#restoreFile').onchange=e=>{const f=e.target.files[0];if(f)importFile(f);e.target.value=''};
