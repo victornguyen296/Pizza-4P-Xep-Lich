@@ -185,10 +185,13 @@ details.guide summary{cursor:pointer;font-weight:700;margin:8px 0}details.guide 
     <div class="card wide">
       <h4>☁︎ Đồng bộ Google Sheet (dùng chung nhiều người)</h4>
       <p id="syncStatus" class="hint"></p>
+      <div id="cfgSummary" class="toolbar" style="margin:4px 0 8px" hidden><span>Đã kết nối với tên <b id="cfgSumUser"></b>.</span><button id="btnEditCfg" class="ghost small">Sửa cài đặt kết nối</button></div>
+      <div id="cfgForm">
       <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">
-        <label>Link Apps Script (…/exec)<input type="text" id="cfgUrl" placeholder="https://script.google.com/macros/s/…/exec"></label>
-        <label>Mã bí mật<input type="text" id="cfgKey" placeholder="giống SECRET trong Apps Script"></label>
+        <label>Link Apps Script (…/exec)<input type="password" id="cfgUrl" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+        <label>Mã bí mật<span style="display:flex;gap:6px"><input type="password" id="cfgKey" autocomplete="off" placeholder="giống SECRET trong Apps Script"><button type="button" id="btnShowKey" class="ghost small" title="Hiện/ẩn link và mã">👁</button></span></label>
         <label>Tên của bạn<input type="text" id="cfgUser" placeholder="vd. Victor"></label>
+      </div>
       </div>
       <div class="row" style="justify-content:flex-start;gap:18px;flex-wrap:wrap">
         <label><input type="checkbox" id="cfgAuto"> Tự lưu lên Sheet khi có thay đổi</label>
@@ -203,7 +206,7 @@ details.guide summary{cursor:pointer;font-weight:700;margin:8px 0}details.guide 
       </div>
       <div id="inviteBox" style="margin:6px 0 4px;padding:10px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px">
         <b>🔗 Mời người khác dùng chung</b> <span class="hint" style="margin:0">— gửi link này qua Zalo; người nhận bấm vào, nhập tên là tự kết nối vào Google Sheet của bạn (được xem và sửa lịch).</span>
-        <div class="toolbar" style="margin:8px 0 0"><input type="text" id="inviteLink" readonly placeholder="Kết nối Google Sheet trước, rồi bấm Tạo link mời" style="flex:1;min-width:240px"><button id="btnInvite" class="primary small">Tạo &amp; copy link mời</button></div>
+        <div class="toolbar" style="margin:8px 0 0"><input type="password" id="inviteLink" readonly placeholder="Kết nối Google Sheet trước, rồi bấm Tạo link mời" style="flex:1;min-width:240px"><button id="btnInvite" class="primary small">Copy link mời</button></div>
         <p class="hint" style="margin:6px 0 0">⚠️ Link chứa mã bí mật — ai có link đều sửa được lịch. Muốn thu hồi: đổi <code>SECRET</code> trong Apps Script (Triển khai → Quản lý → Phiên bản mới) rồi gửi link mới.</p>
       </div>
       <details class="guide"><summary>Hướng dẫn cài đặt (làm 1 lần, khoảng 10 phút)</summary>
@@ -883,6 +886,7 @@ async function publishWeek(h){
     toast(`Đã tạo tab <b>${weekName(h.weekStart)}</b> trên Google Sheet ✓ ${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">Mở Sheet</a>`:''}`)}
   catch(e){toast('Không tạo được tab trên Sheet: '+esc(e.message),true)}}
 async function connectSync(){
+  cfgEditing=false;
   const url=$('#cfgUrl').value.trim(),key=$('#cfgKey').value.trim(),user=$('#cfgUser').value.trim();
   if(!/^https:\/\/script\.google\.com\/.+\/exec/.test(url)){toast('Link phải có dạng https://script.google.com/macros/s/…/exec',true);return}
   if(!user){toast('Nhập tên của bạn để mọi người biết ai vừa cập nhật.',true);return}
@@ -899,7 +903,7 @@ function b64e(o){return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).re
 function b64d(t){t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';return JSON.parse(decodeURIComponent(escape(atob(t))))}
 function inviteLink(){return location.origin+location.pathname+'#join='+b64e({u:syncCfg.url,k:syncCfg.key})}
 function makeInvite(){if(!syncOn()){toast('Hãy kết nối Google Sheet trước.',true);return}const l=inviteLink(),box=$('#inviteLink');box.value=l;
-  const ok=()=>toast('Đã copy link mời ✓ — dán vào Zalo gửi cho mọi người.');try{navigator.clipboard.writeText(l).then(ok).catch(()=>{box.select();document.execCommand('copy');ok()})}catch(e){box.select();document.execCommand('copy');ok()}}
+  const ok=()=>toast('Đã copy link mời ✓ — dán vào Zalo gửi riêng cho người được phép sửa lịch.');try{navigator.clipboard.writeText(l).then(ok).catch(()=>{box.select();document.execCommand('copy');ok()})}catch(e){box.select();document.execCommand('copy');ok()}}
 function checkJoin(){
   const m=location.hash.match(/^#join=([\w-]+)/);if(!m)return false;let cfg;try{cfg=b64d(m[1])}catch(e){toast('Link mời không hợp lệ.',true);return false}
   try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}
@@ -921,10 +925,12 @@ async function joinSync(cfg,user){
 function renderSyncStatus(){const el=$('#syncStatus');if(!el)return;
   const M={off:'Chưa kết nối — dữ liệu chỉ nằm trên trình duyệt này.',ok:`✅ Đã đồng bộ${local.lastSyncAt?' lúc '+fmtTime(local.lastSyncAt):''}.`,busy:'⟳ Đang đồng bộ…',dirty:'● Có thay đổi chưa lưu lên Sheet (sẽ tự lưu sau vài giây).',err:'⚠️ Lỗi: '+syncState.msg,conflict:'⚠️ Xung đột: người khác vừa cập nhật — xem thanh thông báo trên đầu trang.'};
   el.textContent=M[syncState.st]||'';el.className='hint '+(syncState.st==='err'||syncState.st==='conflict'?'bad':'')}
+let cfgEditing=false;
 function renderData(){
   $('#cfgUrl').value=syncCfg.url||'';$('#cfgKey').value=syncCfg.key||'';$('#cfgUser').value=syncCfg.user||'';
   $('#cfgAuto').checked=syncCfg.auto!==false;$('#cfgPublish').checked=syncCfg.publish!==false;
   $('#btnPull').disabled=$('#btnPush').disabled=$('#btnDisconnect').disabled=$('#btnInvite').disabled=!syncOn();if(syncOn())$('#inviteLink').value=inviteLink();
+  const showForm=!syncOn()||cfgEditing;$('#cfgForm').hidden=!showForm;$('#cfgSummary').hidden=showForm;$('#btnConnect').hidden=!showForm;$('#cfgSumUser').textContent=syncCfg.user||'';
   renderSyncStatus();
   $('#lastBackup').textContent=local.lastBackupAt?'Lần sao lưu gần nhất: '+fmtTime(local.lastBackupAt):'Chưa sao lưu lần nào trên máy này.';
   const s=readLS(SNAPKEY,[]);
@@ -989,6 +995,8 @@ $('#fairCur').onchange=renderFair;
 $('#syncChip').onclick=()=>{tab='data';render()};
 $('#btnConnect').onclick=connectSync;
 $('#btnInvite').onclick=makeInvite;
+$('#btnEditCfg').onclick=()=>{cfgEditing=true;renderData()};
+$('#btnShowKey').onclick=()=>{const show=$('#cfgKey').type==='password';['#cfgKey','#cfgUrl'].forEach(q=>$(q).type=show?'text':'password')};
 window.addEventListener('hashchange',checkJoin);
 $('#btnPull').onclick=()=>pull({force:!local.dirty});
 $('#btnPush').onclick=()=>push(false);
