@@ -201,6 +201,11 @@ details.guide summary{cursor:pointer;font-weight:700;margin:8px 0}details.guide 
         <span class="spacer"></span>
         <button id="btnDisconnect" class="ghost small">Ngắt đồng bộ</button>
       </div>
+      <div id="inviteBox" style="margin:6px 0 4px;padding:10px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px">
+        <b>🔗 Mời người khác dùng chung</b> <span class="hint" style="margin:0">— gửi link này qua Zalo; người nhận bấm vào, nhập tên là tự kết nối vào Google Sheet của bạn (được xem và sửa lịch).</span>
+        <div class="toolbar" style="margin:8px 0 0"><input type="text" id="inviteLink" readonly placeholder="Kết nối Google Sheet trước, rồi bấm Tạo link mời" style="flex:1;min-width:240px"><button id="btnInvite" class="primary small">Tạo &amp; copy link mời</button></div>
+        <p class="hint" style="margin:6px 0 0">⚠️ Link chứa mã bí mật — ai có link đều sửa được lịch. Muốn thu hồi: đổi <code>SECRET</code> trong Apps Script (Triển khai → Quản lý → Phiên bản mới) rồi gửi link mới.</p>
+      </div>
       <details class="guide"><summary>Hướng dẫn cài đặt (làm 1 lần, khoảng 10 phút)</summary>
         <ol>
           <li>Mở <b>Google Sheet dùng chung</b> của tiệm → menu <b>Tiện ích mở rộng → Apps Script</b>.</li>
@@ -208,7 +213,7 @@ details.guide summary{cursor:pointer;font-weight:700;margin:8px 0}details.guide 
           <li>Bấm <b>Triển khai → Tùy chọn triển khai mới</b> → bánh răng ⚙ chọn <b>Ứng dụng web</b>. <b>Thực thi với tư cách: Tôi</b> · <b>Người có quyền truy cập: Bất kỳ ai</b> → <b>Triển khai</b>.</li>
           <li>Google hỏi cấp quyền → chọn tài khoản → <b>Nâng cao → Đi tới … (không an toàn)</b> → <b>Cho phép</b>. (Script do chính bạn tạo nên Google cảnh báo như vậy.)</li>
           <li>Copy <b>URL ứng dụng web</b> (đuôi <code>/exec</code>) → dán vào ô <b>Link Apps Script</b> ở trên, nhập <b>Mã bí mật</b> và <b>Tên của bạn</b> → <b>Lưu &amp; kết nối</b>.</li>
-          <li>Người dùng khác: mở trang xếp lịch trên GitHub, vào tab này, nhập <b>cùng link + mã</b> và tên của họ. Chỉ gửi link và mã cho người được phép sửa lịch.</li>
+          <li>Người dùng khác: bấm <b>Tạo &amp; copy link mời</b> ở trên rồi gửi cho họ — họ chỉ cần mở link và nhập tên.</li>
           <li>Nếu sau này sửa code Apps Script: <b>Triển khai → Quản lý tùy chọn triển khai → ✏️ → Phiên bản: Phiên bản mới</b> (giữ nguyên link).</li>
         </ol>
         <textarea class="code" id="gsCodeBox" readonly></textarea>
@@ -890,13 +895,36 @@ async function connectSync(){
     setSync('ok');renderData();
   }catch(e){setSync('err',e.message);toast('Kết nối lỗi: '+esc(e.message),true);renderData()}}
 function disconnectSync(){syncCfg={...syncCfg,url:''};writeLS(CFGKEY,syncCfg);local.syncVersion=0;saveLocalMeta();conflictInfo=null;setSync('off');renderBanner();renderData();toast('Đã ngắt đồng bộ. Dữ liệu vẫn còn trên máy này và trên Sheet.')}
+function b64e(o){return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function b64d(t){t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';return JSON.parse(decodeURIComponent(escape(atob(t))))}
+function inviteLink(){return location.origin+location.pathname+'#join='+b64e({u:syncCfg.url,k:syncCfg.key})}
+function makeInvite(){if(!syncOn()){toast('Hãy kết nối Google Sheet trước.',true);return}const l=inviteLink(),box=$('#inviteLink');box.value=l;
+  const ok=()=>toast('Đã copy link mời ✓ — dán vào Zalo gửi cho mọi người.');try{navigator.clipboard.writeText(l).then(ok).catch(()=>{box.select();document.execCommand('copy');ok()})}catch(e){box.select();document.execCommand('copy');ok()}}
+function checkJoin(){
+  const m=location.hash.match(/^#join=([\w-]+)/);if(!m)return false;let cfg;try{cfg=b64d(m[1])}catch(e){toast('Link mời không hợp lệ.',true);return false}
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}
+  if(!cfg.u||!/^https:\/\/script\.google\.com\//.test(cfg.u)){toast('Link mời không hợp lệ.',true);return false}
+  const same=syncCfg.url===cfg.u&&syncCfg.key===cfg.k&&syncCfg.user;if(same){toast('Bạn đã kết nối vào Google Sheet này rồi ✓');return false}
+  dlg('Tham gia lịch dùng chung',`<p>Bạn được mời dùng chung lịch làm việc lưu trên Google Sheet. Sau khi tham gia, mọi thay đổi của bạn và của người khác sẽ tự đồng bộ.</p>
+    <label>Tên của bạn<input type="text" id="joinName" value="${esc(syncCfg.user||'')}" placeholder="vd. Chị Thùy"></label>
+    ${(state.history||[]).length||state.result?'<p class="hint">Dữ liệu đang có trên máy này sẽ được thay bằng dữ liệu trên Sheet (trang tự lưu 1 bản dự phòng trước).</p>':''}`,
+    [{label:'Để sau'},{label:'Tham gia',cls:'primary',fn:()=>joinSync(cfg,($('#joinName').value||'').trim())}]);
+  setTimeout(()=>{const i=$('#joinName');i&&i.focus()},50);return true}
+async function joinSync(cfg,user){
+  if(!user){toast('Cần nhập tên để mọi người biết ai vừa cập nhật.',true);setTimeout(()=>{location.hash='join='+b64e(cfg);checkJoin()},0);return}
+  syncCfg={...syncCfg,url:cfg.u,key:cfg.k,user,auto:true,publish:syncCfg.publish!==false};writeLS(CFGKEY,syncCfg);setSync('busy');
+  try{const r=await api('load');
+    if(r.data==null){local.syncVersion=0;saveLocalMeta();await push(true)}
+    else{snapshot('Trước khi tham gia lịch dùng chung');applyRemote(r)}
+    setSync('ok');renderBanner();toast(`Chào ${esc(user)} — đã kết nối vào lịch dùng chung ✓`);
+  }catch(e){setSync('err',e.message);toast('Kết nối lỗi: '+esc(e.message),true)}}
 function renderSyncStatus(){const el=$('#syncStatus');if(!el)return;
   const M={off:'Chưa kết nối — dữ liệu chỉ nằm trên trình duyệt này.',ok:`✅ Đã đồng bộ${local.lastSyncAt?' lúc '+fmtTime(local.lastSyncAt):''}.`,busy:'⟳ Đang đồng bộ…',dirty:'● Có thay đổi chưa lưu lên Sheet (sẽ tự lưu sau vài giây).',err:'⚠️ Lỗi: '+syncState.msg,conflict:'⚠️ Xung đột: người khác vừa cập nhật — xem thanh thông báo trên đầu trang.'};
   el.textContent=M[syncState.st]||'';el.className='hint '+(syncState.st==='err'||syncState.st==='conflict'?'bad':'')}
 function renderData(){
   $('#cfgUrl').value=syncCfg.url||'';$('#cfgKey').value=syncCfg.key||'';$('#cfgUser').value=syncCfg.user||'';
   $('#cfgAuto').checked=syncCfg.auto!==false;$('#cfgPublish').checked=syncCfg.publish!==false;
-  $('#btnPull').disabled=$('#btnPush').disabled=$('#btnDisconnect').disabled=!syncOn();
+  $('#btnPull').disabled=$('#btnPush').disabled=$('#btnDisconnect').disabled=$('#btnInvite').disabled=!syncOn();if(syncOn())$('#inviteLink').value=inviteLink();
   renderSyncStatus();
   $('#lastBackup').textContent=local.lastBackupAt?'Lần sao lưu gần nhất: '+fmtTime(local.lastBackupAt):'Chưa sao lưu lần nào trên máy này.';
   const s=readLS(SNAPKEY,[]);
@@ -960,6 +988,8 @@ $('#fairN').onchange=e=>{state.settings.fairWeeks=+e.target.value;save();renderF
 $('#fairCur').onchange=renderFair;
 $('#syncChip').onclick=()=>{tab='data';render()};
 $('#btnConnect').onclick=connectSync;
+$('#btnInvite').onclick=makeInvite;
+window.addEventListener('hashchange',checkJoin);
 $('#btnPull').onclick=()=>pull({force:!local.dirty});
 $('#btnPush').onclick=()=>push(false);
 $('#btnDisconnect').onclick=disconnectSync;
@@ -976,7 +1006,7 @@ $('#snapList').onclick=e=>{const b=e.target.closest('[data-snap]');if(!b)return;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&syncOn()){local.dirty?push(false):pull({silent:true})}});
 setInterval(()=>{if(document.visibilityState==='visible'&&syncOn()&&!busySync&&!conflictInfo){local.dirty?push(false):pull({silent:true})}},60000);
 render();
-if(syncOn()){setSync(local.dirty?'dirty':'ok');pull({silent:true})}else setSync('off');
+if(!checkJoin()){if(syncOn()){setSync(local.dirty?'dirty':'ok');pull({silent:true})}else setSync('off')}else setSync(syncOn()?'ok':'off');
 </script>
 </body>
 </html>
